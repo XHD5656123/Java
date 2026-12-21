@@ -1,0 +1,309 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KNN · 图节点分类</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#243449;font:16px/1.8 system-ui,sans-serif}main{max-width:1040px;margin:auto;background:white;padding:clamp(16px,5vw,55px)}h1{font-size:clamp(26px,4vw,40px);line-height:1.3}h2{margin-top:42px;border-bottom:1px solid #dce3ea;padding-bottom:8px}small,.muted{color:#64748b}pre{background:#eef2f7;padding:18px;border-radius:10px;overflow:auto;font:14px/1.65 monospace}button{font:inherit;border:1px solid #a9bbcc;background:white;border-radius:7px;padding:5px 12px;cursor:pointer}button.active{background:#24558b;color:white}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px;border-bottom:1px solid #dce3ea;text-align:center;white-space:nowrap}.demo{border:1px solid #dce3ea;border-radius:12px;padding:16px;margin:20px 0}.flex{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}.blue{background:#dce9fa}.green{background:#dcefe1}.gold{background:#f5e5cb}.chosen{outline:2px solid #24558b;outline-offset:-2px}.note{border-left:3px solid #b68b48;padding:8px 16px;background:#fff9ed}.formula{text-align:center;font-family:monospace;padding:10px;overflow-wrap:anywhere}.scroll{overflow-x:auto}.barrow{display:grid;grid-template-columns:90px 1fr 65px;gap:8px;align-items:center;margin:8px 0}.bar{height:22px;background:#a9c7e7;border-radius:4px}.picked{background:#79b89a}footer{margin-top:40px;border-top:1px solid #ddd;color:#64748b}svg{width:100%;max-width:620px;height:auto;display:block;margin:auto}svg g[role=button]{cursor:pointer}svg g[role=button]:focus circle{stroke-width:4} .flow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}.flow span{padding:8px 12px;border:1px solid #dce3ea;border-radius:8px}.vote{padding:12px 20px;border-radius:8px;background:#eef2f7;text-align:center;min-width:85px}.vote b{display:block;font-size:24px}input[type=range]{width:100%}
+</style></head><body><main><small>PYTHON 学习笔记 / 机器学习 / KNN</small><h1>KNN 算法之图节点分类</h1><p>先读懂原代码，再用基础 for、if、list、dict 和 set 手写。这里的图用于构造特征，最终分类仍然使用 KNN。</p>
+<div class="flow"><span>Graph</span>→<span>11D features</span>→<span>Euclidean distance</span>→<span>Top K</span>→<span>Voting</span></div>
+<h2>一、读懂题目输入</h2><pre><code>7 6 1
+1 2
+1 3
+1 4
+3 6
+3 7
+4 5
+1 1 5 8 10 3 RSG
+2 3 12 10 11 7 CSG
+3 2 4 1 6 10 unknown
+4 2 4 1 6 10 ASG
+5 3 12 10 11 7 CSG
+6 3 12 10 11 7 CSG
+7 3 12 10 11 7 CSG</code></pre><p>第一行 n=7 个节点，m=6 条无向边，k=1 个最近邻。接下来 6 行是边，最后 7 行是节点数据：编号、设备类型、slot、router、port、mac、类别。节点 3 的类别 unknown，需要预测。</p>
+<h2>二、逐段读懂原代码</h2><h3>1. 建立无向图</h3><pre><code>edges = defaultdict(set)
+for i in range(m):
+    tmp_n1, tmp_n2 = map(int, input().split())
+    edges[tmp_n1-1].add(tmp_n2-1)
+    edges[tmp_n2-1].add(tmp_n1-1)</code></pre><p>defaultdict(set) 在访问不存在的键时创建空集合。set 去重；无向边需要两个方向都保存。输入编号从 1 开始，列表索引从 0 开始，所以减 1。</p><div class="demo"><div class="flex" id="nodes"></div><svg id="graph" viewBox="0 0 560 320" role="group" aria-label="Interactive graph"></svg><div id="neighbors" class="formula"></div><small>点击任意节点查看它的直接邻居和特征。蓝色为选中节点，金色为图邻居。</small></div>
+<h3>2. 为什么是 n 行 11 列？</h3><pre><code>node_feat = np.zeros((n, 11))
+node_feat[idx][device_type-1] = 1
+node_feat[idx][3:7] = [n_slot, n_router, n_port, n_mac]</code></pre><p>每行一个节点。3 个设备类型独热编码 + 4 个自身属性 + 4 个邻居平均属性 = 11。全零初始化只是提前占位置，并不是 KNN 的硬性要求。设备类型与预测类别是不同概念；节点编号和类别不参与距离计算。</p><div class="flex"><span class="blue" style="padding:8px">3 · One-hot</span> + <span class="green" style="padding:8px">4 · Own attributes</span> + <span class="gold" style="padding:8px">4 · Neighbor mean</span> = 11</div><div class="scroll" id="features"></div><p>设备类型 1 → [1,0,0]；2 → [0,1,0]；3 → [0,0,1]。必须先读取所有节点自身属性，再计算邻居平均值，因为邻居可能尚未读入。</p>
+<h3>3. 拆解邻居平均值的复杂切片</h3><pre><code>node_feat[idx][7:11] = np.round(
+    np.mean(node_feat[[item for item in edges[idx]]][:,3:7], axis=0),
+    2
+)</code></pre><p>edges[idx] 取得邻居索引；列表推导式转换为列表；node_feat[索引列表] 取邻居行；[:,3:7] 取自身属性四列；axis=0 表示沿行方向对每列求平均；round 保留两位小数；[7:11] 保存结果。</p><div class="demo" id="mean"></div>
+<h3>4. 欧氏距离：广播与 axis=1</h3><pre><code>eucl_dict = np.linalg.norm(
+    node_feat - node_feat[target_idx], axis=1
+)</code></pre><p>node_feat 是 (7,11)，目标特征是 (11,)。NumPy 广播将每一行都减去目标行，得到 (7,11) 的差值矩阵。axis=1 对每行的 11 个差值平方求和再开方，输出 7 个距离。eucl_dict 虽然名字带 dict，实际是数组。</p><div class="formula">distance = √Σ (x[j] − y[j])²</div><div class="demo"><label>比较节点 <select id="compare" onchange="compareNode(+this.value)"></select></label><div class="scroll" id="diff"></div><div class="formula" id="distance"></div></div>
+<h3>5. argsort 排序与排除自己</h3><pre><code>argsort_res = np.array([
+    item for item in np.argsort(eucl_dict)
+    if item != target_idx
+])</code></pre><p>np.sort 返回排好序的数值；np.argsort 返回原始索引。例如 [8,3,0,1,6] 的 sort 为 [0,1,3,6,8]，argsort 为 [2,3,1,4,0]。目标节点与自己距离为 0，必须排除，否则 unknown 无法投票。</p>
+<h3>6. KNN 投票与平局处理</h3><pre><code>vote_res = [0,0,0]
+for idx in argsort_res[:k]:
+    vote_res[node_type_dict[node_type_list[idx]]] += 1</code></pre><p>先取得节点类别，再通过字典转换为票数索引，最后加 1。RSG 对应 0，ASG 对应 1，CSG 对应 2。原代码平票优先级 RSG &gt; ASG &gt; CSG。</p><div class="demo"><label>K = <b id="kvalue">1</b><input type="range" min="1" max="6" value="1" id="kslider" oninput="vote(+this.value)"></label><div id="ranking"></div><div class="flex" id="votes"></div><div class="formula" id="prediction" aria-live="polite"></div><small>绿色距离条表示被选入前 K 名；等距离时此演示按节点索引排序。</small></div>
+<p class="note"><b>两种邻居不要混淆：</b>节点 3 的图邻居是 1、6、7，用于计算平均属性；但 K=1 时它的 KNN 最近邻是节点 4，尽管两者没有直接连边。KNN 比较的是 11 维特征距离。</p>
+<h2>三、原代码完整对照</h2><details><summary>展开原始代码（保留算法，省略部分注释和空行）</summary><pre><code>from collections import defaultdict
+import os
+import numpy as np
+
+def knn():
+    n, m, k = map(int, input().split())
+    node_type_dict = {&#x27;RSG&#x27;: 0, &#x27;ASG&#x27;: 1, &#x27;CSG&#x27;: 2}
+    node_type_dict_reverse = {0: &#x27;RSG&#x27;, 1: &#x27;ASG&#x27;, 2: &#x27;CSG&#x27;}
+    node_feat = np.zeros((n,11))
+    edges = defaultdict(set)
+
+    for i in range(m):
+        tmp_n1,tmp_n2 = map(int, input().strip().split())
+        edges[tmp_n1-1].add(tmp_n2-1)
+        edges[tmp_n2-1].add(tmp_n1-1)
+
+    target_idx = -1
+    node_type_list = []
+
+    for idx in range(n):
+        tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, node_type = map(str,(input().strip().split()))
+        idx1, device_type,n_slot,n_router,n_port,n_mac = map(int,[tmp1, tmp2, tmp3, tmp4, tmp5, tmp6])
+        node_type_list.append(node_type)
+        if node_type == &#x27;unknown&#x27;:
+            target_idx = idx
+        if device_type == 1:
+            node_feat[idx][0] = 1
+        if device_type == 2:
+            node_feat[idx][1] = 1
+        if device_type == 3:
+            node_feat[idx][2] = 1
+        node_feat[idx][3] = n_slot
+        node_feat[idx][4] = n_router
+        node_feat[idx][5] = n_port
+        node_feat[idx][6] = n_mac
+
+    for idx in range(n):
+        node_feat[idx][7:11] = np.round(np.mean(node_feat[[item for item in edges[idx]]][:,3:7], axis=0), 2)
+
+    eucl_dict = np.linalg.norm(node_feat - node_feat[target_idx], axis=1)
+    vote_res = [0,0,0]
+    argsort_res = np.array([item for item in np.argsort(eucl_dict) if item != target_idx])
+    for idx in argsort_res[:k]:
+        vote_res[node_type_dict[node_type_list[idx]]] += 1
+    if vote_res[0] &gt;= vote_res[1] and vote_res[0] &gt;= vote_res[2]:
+        print(target_idx+1, &#x27;RSG&#x27;)
+    elif vote_res[1] &gt;= vote_res[2] and vote_res[1] &gt; vote_res[0]:
+        print(target_idx+1, &#x27;ASG&#x27;)
+    elif vote_res[2] &gt; vote_res[0] and vote_res[2] &gt; vote_res[1]:
+        print(target_idx+1, &#x27;CSG&#x27;)
+
+if __name__ == &#x27;__main__&#x27;:
+    print(&#x27;knn.py is being run directly&#x27;)
+    knn()</code></pre></details>
+<h2>四、对应的傻瓜式写法</h2><table><tr><th>原写法</th><th>基础写法</th></tr><tr><td>defaultdict(set)</td><td>普通字典，提前创建集合</td></tr><tr><td>np.zeros((n,11))</td><td>for + append([0]*11)</td></tr><tr><td>np.mean + 切片</td><td>for + 四个累加器 + 除以 count</td></tr><tr><td>np.linalg.norm</td><td>for + 平方求和 + 开方</td></tr><tr><td>np.argsort</td><td>[distance, idx] + list.sort()</td></tr><tr><td>嵌套字典索引投票</td><td>三个计数器 + if</td></tr></table>
+<h3>1. 初始化特征列表</h3><pre><code># 2. 创建 n 行 11 列的特征列表
+node_feat = []
+for i in range(n):
+    node_feat.append([0] * 11)
+
+node_type_list = []
+target_idx = -1</code></pre><p>每次 append 创建独立的一行。不要用 [[0]*11]*n，因为多行会引用同一个列表。也可以先 append 七个自身特征，读取完成后再 append 四个平均值。</p><h3>2. 邻居平均值</h3><pre><code># 4. 计算图邻居的平均属性
+for idx in range(n):
+    sum_slot = 0
+    sum_router = 0
+    sum_port = 0
+    sum_mac = 0
+    count = 0
+
+    for neighbor in edges[idx]:
+        sum_slot += node_feat[neighbor][3]
+        sum_router += node_feat[neighbor][4]
+        sum_port += node_feat[neighbor][5]
+        sum_mac += node_feat[neighbor][6]
+        count += 1
+
+    if count &gt; 0:
+        node_feat[idx][7] = round(sum_slot / count, 2)
+        node_feat[idx][8] = round(sum_router / count, 2)
+        node_feat[idx][9] = round(sum_port / count, 2)
+        node_feat[idx][10] = round(sum_mac / count, 2)</code></pre><h3>3. 距离计算与排序</h3><pre><code># 5. 计算欧氏距离，排除待预测节点
+distance_list = []
+for idx in range(n):
+    if idx == target_idx:
+        continue
+
+    total = 0
+    for j in range(11):
+        x = node_feat[idx][j]
+        y = node_feat[target_idx][j]
+        diff = x - y
+        total += diff ** 2
+
+    distance = total ** 0.5
+    distance_list.append([distance, idx])
+
+# 按距离排序，距离相同时按索引排序
+distance_list.sort()</code></pre><h3>4. 投票与选择类别</h3><pre><code># 6. 取前 k 个最近邻投票
+RSG_count = 0
+ASG_count = 0
+CSG_count = 0
+
+for i in range(k):
+    idx = distance_list[i][1]
+    node_type = node_type_list[idx]
+
+    if node_type == &#x27;RSG&#x27;:
+        RSG_count += 1
+    elif node_type == &#x27;ASG&#x27;:
+        ASG_count += 1
+    elif node_type == &#x27;CSG&#x27;:
+        CSG_count += 1
+
+# 7. 找出票数最多的类别
+result = &#x27;RSG&#x27;
+max_count = RSG_count
+
+if ASG_count &gt; max_count:
+    result = &#x27;ASG&#x27;
+    max_count = ASG_count
+
+if CSG_count &gt; max_count:
+    result = &#x27;CSG&#x27;
+    max_count = CSG_count
+
+print(target_idx + 1, result)</code></pre><h3>5. 完整可运行代码（纯 Python）</h3><button onclick="copyCode(this)">复制完整代码</button><div id="fullcode"><pre><code>n, m, k = map(int, input().split())
+
+# 1. 创建无向图
+edges = {}
+for i in range(n):
+    edges[i] = set()
+
+for i in range(m):
+    a, b = map(int, input().split())
+    a = a - 1
+    b = b - 1
+    edges[a].add(b)
+    edges[b].add(a)
+
+# 2. 创建 n 行 11 列的特征列表
+node_feat = []
+for i in range(n):
+    node_feat.append([0] * 11)
+
+node_type_list = []
+target_idx = -1
+
+# 3. 读取节点信息
+for idx in range(n):
+    data = input().split()
+    idx1 = int(data[0])
+    device_type = int(data[1])
+    n_slot = int(data[2])
+    n_router = int(data[3])
+    n_port = int(data[4])
+    n_mac = int(data[5])
+    node_type = data[6]
+
+    node_type_list.append(node_type)
+    if node_type == &#x27;unknown&#x27;:
+        target_idx = idx
+
+    if device_type == 1:
+        node_feat[idx][0] = 1
+    elif device_type == 2:
+        node_feat[idx][1] = 1
+    elif device_type == 3:
+        node_feat[idx][2] = 1
+
+    node_feat[idx][3] = n_slot
+    node_feat[idx][4] = n_router
+    node_feat[idx][5] = n_port
+    node_feat[idx][6] = n_mac
+
+# 4. 计算图邻居的平均属性
+for idx in range(n):
+    sum_slot = 0
+    sum_router = 0
+    sum_port = 0
+    sum_mac = 0
+    count = 0
+
+    for neighbor in edges[idx]:
+        sum_slot += node_feat[neighbor][3]
+        sum_router += node_feat[neighbor][4]
+        sum_port += node_feat[neighbor][5]
+        sum_mac += node_feat[neighbor][6]
+        count += 1
+
+    if count &gt; 0:
+        node_feat[idx][7] = round(sum_slot / count, 2)
+        node_feat[idx][8] = round(sum_router / count, 2)
+        node_feat[idx][9] = round(sum_port / count, 2)
+        node_feat[idx][10] = round(sum_mac / count, 2)
+
+# 5. 计算欧氏距离，排除待预测节点
+distance_list = []
+for idx in range(n):
+    if idx == target_idx:
+        continue
+
+    total = 0
+    for j in range(11):
+        x = node_feat[idx][j]
+        y = node_feat[target_idx][j]
+        diff = x - y
+        total += diff ** 2
+
+    distance = total ** 0.5
+    distance_list.append([distance, idx])
+
+# 按距离排序，距离相同时按索引排序
+distance_list.sort()
+
+# 6. 取前 k 个最近邻投票
+RSG_count = 0
+ASG_count = 0
+CSG_count = 0
+
+for i in range(k):
+    idx = distance_list[i][1]
+    node_type = node_type_list[idx]
+
+    if node_type == &#x27;RSG&#x27;:
+        RSG_count += 1
+    elif node_type == &#x27;ASG&#x27;:
+        ASG_count += 1
+    elif node_type == &#x27;CSG&#x27;:
+        CSG_count += 1
+
+# 7. 找出票数最多的类别
+result = &#x27;RSG&#x27;
+max_count = RSG_count
+
+if ASG_count &gt; max_count:
+    result = &#x27;ASG&#x27;
+    max_count = ASG_count
+
+if CSG_count &gt; max_count:
+    result = &#x27;CSG&#x27;
+    max_count = CSG_count
+
+print(target_idx + 1, result)</code></pre></div><h3>实际运行结果</h3><pre><code>3 ASG</code></pre><p class="note">原代码和改写代码均通过给定样例验证。假设节点按编号顺序输入、恰有一个 unknown、设备类型为 1/2/3、1≤k≤n−1。改写对孤立节点保留四个 0，而原代码可能产生 NaN；距离相同时改写按索引排序，原 np.argsort 不保证相同顺序。Python round 与 NumPy round 在少数浮点边界可能不同。去掉了调试打印；没有增加归一化，以保持原题距离规则。</p>
+<h2>五、考试记忆模板</h2><pre><code># 图节点分类 KNN
+# 1. 读入无向图，双向保存边
+# 2. 创建特征矩阵
+# 3. 填入独热编码和自身属性
+# 4. 计算邻居平均属性
+# 5. 计算目标到其他节点的欧氏距离
+# 6. 排序，取前 k 个
+# 7. 投票，输出类别</code></pre><p><b>口诀：</b>先建图，再造特征；距离平方和开根，排除自己取前 K，票数最多定类别。</p><footer>离线学习笔记 · Python 样例已验证 · 交互图示为网页原生绘制</footer></main><script>
+const D={"features": [[1, 0, 0, 5, 8, 10, 3, 6.67, 4.0, 7.67, 9.0], [0, 0, 1, 12, 10, 11, 7, 5.0, 8.0, 10.0, 3.0], [0, 1, 0, 4, 1, 6, 10, 9.67, 9.33, 10.67, 5.67], [0, 1, 0, 4, 1, 6, 10, 8.5, 9.0, 10.5, 5.0], [0, 0, 1, 12, 10, 11, 7, 4.0, 1.0, 6.0, 10.0], [0, 0, 1, 12, 10, 11, 7, 4.0, 1.0, 6.0, 10.0], [0, 0, 1, 12, 10, 11, 7, 4.0, 1.0, 6.0, 10.0]], "edges": [[1, 2, 3], [0], [0, 5, 6], [0, 4], [3], [2], [2]], "labels": ["RSG", "CSG", "unknown", "ASG", "CSG", "CSG", "CSG"], "dist": [[1.398427688513067, 3], [13.209761542132393, 0], [14.56556212440838, 1], [17.974860221987818, 4], [17.974860221987818, 5], [17.974860221987818, 6]]};
+const F=D.features,L=D.labels,E=D.edges,R=D.dist, P=[[150,155],[65,55],[300,155],[150,260],[65,290],[465,55],[465,255]], names=['T1','T2','T3','Slot','Router','Port','MAC','Avg slot','Avg router','Avg port','Avg MAC'];
+const fmt=x=>Number(x.toFixed(2));
+function selectNode(i){
+document.getElementById('nodes').innerHTML=F.map((_,j)=>`<button class="${i===j?'active':''}" onclick="selectNode(${j})">Node ${j+1}</button>`).join('');
+let s='';E.forEach((es,a)=>es.forEach(b=>{if(a<b)s+=`<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}" stroke="${a===i||b===i?'#b68b48':'#b9c8d8'}" stroke-width="${a===i||b===i?4:2}"/>`}));
+P.forEach(([x,y],j)=>{s+=`<g role="button" tabindex="0" aria-label="Node ${j+1}" onclick="selectNode(${j})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectNode(${j})}"><circle cx="${x}" cy="${y}" r="25" fill="${i===j?'#a9c7e7':E[i].includes(j)?'#f5e5cb':'#eef2f7'}" stroke="#526579" stroke-width="1.5"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="17" fill="#243449">${j+1}</text><text x="${x}" y="${y+42}" text-anchor="middle" font-size="13" fill="#526579">${L[j]}</text></g>`});
+document.getElementById('graph').innerHTML=s;
+document.getElementById('neighbors').textContent=`Node ${i+1} → {${E[i].map(j=>j+1).join(', ')}} · zero-based: [${E[i].join(', ')}]`;
+document.getElementById('features').innerHTML='<table><tr><th>Node</th>'+names.map((n,j)=>`<th class="${j<3?'blue':j<7?'green':'gold'}">${n}</th>`).join('')+'<th>Label</th></tr>'+F.map((r,a)=>`<tr class="${a===i?'chosen':''}"><th>${a+1}</th>`+r.map((v,j)=>`<td class="${j<3?'blue':j<7?'green':'gold'}">${fmt(v)}</td>`).join('')+`<td>${L[a]}</td></tr>`).join('')+'</table>';
+document.getElementById('mean').innerHTML=`<b>Node ${i+1} · Neighbor mean</b><div class="scroll"><table><tr><th>Neighbor</th>${names.slice(3,7).map(n=>`<th>${n}</th>`).join('')}</tr>${E[i].map(j=>`<tr><td>${j+1}</td>${F[j].slice(3,7).map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}<tr class="gold"><th>Mean</th>${F[i].slice(7).map(v=>`<td>${fmt(v)}</td>`).join('')}</tr></table></div>`+names.slice(3,7).map((n,j)=>`<div class="formula">${n}: (${E[i].map(a=>F[a][j+3]).join(' + ')}) / ${E[i].length} = ${fmt(F[i][j+7])}</div>`).join('');
+}
+function compareNode(i){let dif=F[i].map((v,j)=>v-F[2][j]),sq=dif.map(v=>v*v),sum=sq.reduce((a,b)=>a+b,0);document.getElementById('diff').innerHTML='<table><tr><th>Feature</th>'+names.map(n=>`<th>${n}</th>`).join('')+'</tr>'+[[`Node ${i+1}`,F[i]],['Node 3',F[2]],['Difference',dif],['Squared',sq]].map(([n,r])=>`<tr><th>${n}</th>${r.map(v=>`<td>${Number(v.toFixed(4))}</td>`).join('')}</tr>`).join('')+'</table>';document.getElementById('distance').textContent=`√${sum.toFixed(4)} = ${Math.sqrt(sum).toFixed(6)}`}
+function vote(k){document.getElementById('kvalue').textContent=k;let counts={RSG:0,ASG:0,CSG:0};R.slice(0,k).forEach(([d,i])=>counts[L[i]]++);let best='RSG';for(let l of ['ASG','CSG'])if(counts[l]>counts[best])best=l;document.getElementById('ranking').innerHTML='<small>Distance from Node 3 (ascending)</small>'+R.map(([d,i],j)=>`<div class="barrow"><span>${j+1}. N${i+1} ${L[i]}</span><div class="bar ${j<k?'picked':''}" style="width:${d/R[R.length-1][0]*100}%"></div><span>${d.toFixed(2)}</span></div>`).join('');document.getElementById('votes').innerHTML=Object.keys(counts).map(l=>`<div class="vote">${l}<b>${counts[l]}</b></div>`).join('');document.getElementById('prediction').textContent=`Prediction: 3 ${best}`}
+async function copyCode(b){let t=document.querySelector('#fullcode code').textContent;try{await navigator.clipboard.writeText(t);b.textContent='已复制'}catch(e){let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();let ok=document.execCommand('copy');a.remove();b.textContent=ok?'已复制':'请手动复制'}}
+document.getElementById('compare').innerHTML=F.map((_,i)=>i===2?'':`<option value="${i}" ${i===3?'selected':''}>Node ${i+1}</option>`).join('');selectNode(2);compareNode(3);vote(1);
+</script></body></html>

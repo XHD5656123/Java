@@ -1,0 +1,232 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>决策树 · 信息增益计算</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#243449;font:16px/1.8 system-ui,sans-serif}main{max-width:980px;margin:auto;background:white;padding:clamp(16px,5vw,55px)}h1{font-size:clamp(26px,4vw,40px);line-height:1.3}h2{margin-top:42px;border-bottom:1px solid #dce3ea;padding-bottom:8px}small,.muted{color:#64748b}pre{background:#eef2f7;padding:18px;border-radius:10px;overflow:auto;font:14px/1.65 monospace}button{font:inherit;border:1px solid #a9bbcc;background:white;border-radius:7px;padding:5px 12px;cursor:pointer}button.active{background:#24558b;color:white}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #dce3ea;text-align:center}.demo{border:1px solid #dce3ea;border-radius:12px;padding:16px;margin:20px 0}.flex{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}.node{border:1px solid #b9c8d8;border-radius:9px;padding:12px;text-align:center;min-width:120px;flex:1}.dot{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;margin:3px;font-size:13px}.zero{background:#dce9fa;color:#24558b}.one{background:#f5e5cb;color:#855c20}.chosen{background:#e1edf9}.note{border-left:3px solid #b68b48;padding:8px 16px;background:#fff9ed}.formula{text-align:center;font-family:monospace;padding:10px;overflow-wrap:anywhere}.bar{height:22px;background:#a9c7e7;border-radius:4px}.best{background:#79b89a}.barrow{display:grid;grid-template-columns:55px 1fr 65px;gap:10px;align-items:center;margin:9px 0}footer{margin-top:40px;border-top:1px solid #ddd;color:#64748b}.scroll{overflow-x:auto}.arrow{text-align:center;color:#64748b;font-size:24px}
+</style></head><body><main><small>PYTHON 学习笔记 / 机器学习 / ID3</small><h1>决策树算法之信息增益计算</h1><p>先读懂原代码，再用基础 for、if、list 和 math.log2 手写。</p><div class="formula">Information Gain = Entropy − Conditional Entropy<br>G(D,A) = H(D) − H(D|A)</div>
+<h2>一、读懂输入和任务</h2><p>6 个样本，每个样本有 5 个二值特征和 1 个类别标签。最后一列不是特征。索引从 0 开始。</p><div class="scroll" id="data"></div><p>任务：分别计算 5 个特征的信息增益，选出最大值及其索引。这只是 ID3 的特征选择步骤，不是完整决策树训练。</p>
+<h2>二、逐段读懂原代码</h2><h3>1. 统计类别，计算信息熵 H(D)</h3><pre><code>D = n
+C_0 = np.sum(df[:, -1] == 0)
+C_1 = np.sum(df[:, -1] == 1)
+H_D = 0
+if C_0 &gt; 0:
+    H_D -= (C_0 / D) * np.log2(C_0 / D)
+if C_1 &gt; 0:
+    H_D -= (C_1 / D) * np.log2(C_1 / D)</code></pre><p>df[:, -1] 取所有行的最后一列；比较产生布尔值，np.sum 将 True 当作 1 统计。标签为 0 的有 4 个，为 1 的有 2 个。</p><div class="demo"><div class="flex"><span class="dot zero">0</span><span class="dot zero">0</span><span class="dot zero">0</span><span class="dot zero">0</span><span class="dot one">1</span><span class="dot one">1</span></div><div class="formula">H(D) = −(4/6)log₂(4/6) − (2/6)log₂(2/6) = 0.918296</div><label>Entropy explorer：标签 1 的数量 <input type="range" min="0" max="6" value="2" id="entropySlider" oninput="explore(+this.value)"></label><div id="explore"></div></div><p>熵衡量类别的不确定性。全部同类时为 0；二分类各占一半时为 1。判断数量大于 0 是为了避免 log₂(0)。</p>
+<h3>2. 统计 D_00、D_01、D_10、D_11</h3><p>第一个下标表示特征值，第二个下标表示类别值。</p><table><tr><th></th><th>Label 0</th><th>Label 1</th></tr><tr><th>Feature 0</th><td>D_00</td><td>D_01</td></tr><tr><th>Feature 1</th><td>D_10</td><td>D_11</td></tr></table><pre><code>D_00 = 0
+for row in df:
+    if row[feat_n] == 0:
+        if row[-1] == 0:
+            D_00 += 1
+
+# 对应的 NumPy 写法
+D_00 = np.sum(df[df[:, feat_n] == 0, -1] == 0)</code></pre><p>其余三个计数只需要替换两个判断值。原代码分别遍历四次；也可以一次遍历完成。</p>
+<h3>3. 交互式分组与条件熵</h3><div class="demo"><div class="flex" id="buttons"></div><div id="split"></div><div id="counts"></div><div class="formula" id="calc"></div></div><p>D_0 = D_00 + D_01，D_1 = D_10 + D_11。先计算两个子组各自的熵，再按样本比例加权。</p><div class="formula">H(D|A) = D_0/D × H_0 + D_1/D × H_1</div><pre><code>H_DA = 0
+if D_0 &gt; 0:
+    if D_00 &gt; 0:
+        H_DA -= D_0/D * D_00/D_0 * np.log2(D_00/D_0)
+    if D_01 &gt; 0:
+        H_DA -= D_0/D * D_01/D_0 * np.log2(D_01/D_0)
+# D_1 子组同理
+G_DA = H_D - H_DA</code></pre><p>原代码把权重和熵的每一项直接乘在一起。空组不参与计算；纯净组的熵为 0。</p>
+<h3>4. 遍历所有特征，选择最大增益</h3><pre><code>res = np.array([])
+for i in range(df.shape[1]-1):
+    res = np.append(res, information_gain(i))
+res = np.round(res, 2)
+max_index = np.argmax(res)
+print(max_index, res[max_index])</code></pre><p>df.shape[1] 是列数 6，减 1 排除标签。np.append 返回新数组，所以必须重新赋值；np.argmax 返回最大值的第一个索引，而不是最大值本身。</p><div class="demo" id="bars"></div><p>第五个特征索引为 4。特征为 0 的三个样本全是类别 0；另一组有一个类别 0 和两个类别 1，因此条件熵降低最多。</p>
+<h2>三、原代码完整保留</h2><p>以下保留原算法和调试输出，省略了原来的注释与空行。</p><details><summary>展开原代码</summary><pre><code>import os
+import numpy as np
+
+def information_gain(feat_n = 0):
+    D = n
+    C_0 = np.sum(df[:, -1] == 0)
+    C_1 = np.sum(df[:, -1] == 1)
+    H_D = 0
+    if C_0 &gt; 0:
+        H_D -= (C_0 / D) * np.log2(C_0 / D)
+    if C_1 &gt; 0:
+        H_D -= (C_1 / D) * np.log2(C_1 / D)
+
+    D_00 = 0
+    for row in df:
+        if row[feat_n] == 0:
+            if row[-1] == 0:
+                D_00 += 1
+
+    D_01 = 0
+    for row in df:
+        if row[feat_n] == 0:
+            if row[-1] == 1:
+                D_01 += 1
+
+    D_10 = 0
+    for row in df:
+        if row[feat_n] == 1:
+            if row[-1] == 0:
+                D_10 += 1
+
+    D_11 = 0
+    for row in df:
+        if row[feat_n] == 1:
+            if row[-1] == 1:
+                D_11 += 1
+
+    D_0 = D_00 + D_01
+    D_1 = D_10 + D_11
+
+    H_DA = 0
+    if D_0 &gt; 0:
+        if D_00 &gt; 0:
+            H_DA -= D_0/D * D_00/D_0 * np.log2(D_00/D_0)
+        if D_01 &gt; 0:
+            H_DA -= D_0/D * D_01/D_0 * np.log2(D_01/D_0)
+    if D_1 &gt; 0:
+        if D_10 &gt; 0:
+            H_DA -= D_1/D * D_10/D_1 * np.log2(D_10/D_1)
+        if D_11 &gt; 0:
+            H_DA -= D_1/D * D_11/D_1 * np.log2(D_11/D_1)
+
+    G_DA = H_D - H_DA
+    return G_DA
+
+if __name__ == &#x27;__main__&#x27;:
+    print(&#x27;tree_of_judgement.py is being run directly&#x27;)
+    n = int(input().strip())
+    df = []
+    for _ in range(n):
+        df.append(list(map(int,input().strip().split())))
+    df = np.array(df)
+    res = np.array([])
+    for i in range(df.shape[1]-1):
+        res = np.append(res, information_gain(i))
+    res = np.round(res, 2)
+    max_index = np.argmax(res)
+    print(max_index, res[max_index])</code></pre></details>
+<h2>四、对应的傻瓜式写法</h2><p>不使用 NumPy。用 math.log2 计算对数，用 list.append 保存结果，用 for 和 if 找最大值。把重复的熵公式封装成 entropy 函数。</p><table><tr><th>原写法</th><th>基础写法</th></tr><tr><td>np.sum(布尔数组)</td><td>for + if + count += 1</td></tr><tr><td>np.log2(p)</td><td>math.log2(p)</td></tr><tr><td>df.shape[1]</td><td>len(df[0])</td></tr><tr><td>np.append(res, gain)</td><td>res.append(gain)</td></tr><tr><td>np.round(res, 2)</td><td>round(gain, 2)</td></tr><tr><td>np.argmax(res)</td><td>for + if 比较索引</td></tr></table>
+<h3>1. 熵函数单独写</h3><pre><code>def entropy(count_0, count_1):
+    total = count_0 + count_1
+    h = 0
+
+    if count_0 &gt; 0:
+        p0 = count_0 / total
+        h -= p0 * math.log2(p0)
+
+    if count_1 &gt; 0:
+        p1 = count_1 / total
+        h -= p1 * math.log2(p1)
+
+    return h
+
+
+</code></pre><p>空组的两个计数都是 0，两个 if 均不执行，因此直接返回 0，不会除以 0。</p><h3>2. 一次遍历完成四个计数</h3><pre><code>    for row in df:
+        feature = row[feat_n]
+        label = row[-1]
+
+        if label == 0:
+            C_0 += 1
+        else:
+            C_1 += 1
+
+        if feature == 0:
+            if label == 0:
+                D_00 += 1
+            else:
+                D_01 += 1
+        else:
+            if label == 0:
+                D_10 += 1
+            else:
+                D_11 += 1
+
+</code></pre><h3>3. 完整可运行代码</h3><button onclick="copyCode(this)">复制完整代码</button><div id="fullcode"><pre><code>import math
+
+def entropy(count_0, count_1):
+    total = count_0 + count_1
+    h = 0
+
+    if count_0 &gt; 0:
+        p0 = count_0 / total
+        h -= p0 * math.log2(p0)
+
+    if count_1 &gt; 0:
+        p1 = count_1 / total
+        h -= p1 * math.log2(p1)
+
+    return h
+
+
+def information_gain(feat_n):
+    D = len(df)
+    C_0 = 0
+    C_1 = 0
+
+    D_00 = 0
+    D_01 = 0
+    D_10 = 0
+    D_11 = 0
+
+    for row in df:
+        feature = row[feat_n]
+        label = row[-1]
+
+        if label == 0:
+            C_0 += 1
+        else:
+            C_1 += 1
+
+        if feature == 0:
+            if label == 0:
+                D_00 += 1
+            else:
+                D_01 += 1
+        else:
+            if label == 0:
+                D_10 += 1
+            else:
+                D_11 += 1
+
+    H_D = entropy(C_0, C_1)
+
+    D_0 = D_00 + D_01
+    D_1 = D_10 + D_11
+
+    H_0 = entropy(D_00, D_01)
+    H_1 = entropy(D_10, D_11)
+
+    H_DA = D_0 / D * H_0 + D_1 / D * H_1
+    G_DA = H_D - H_DA
+    return G_DA
+
+
+n = int(input())
+df = []
+
+for i in range(n):
+    row = list(map(int, input().split()))
+    df.append(row)
+
+res = []
+for i in range(len(df[0]) - 1):
+    gain = information_gain(i)
+    res.append(round(gain, 2))
+
+max_index = 0
+for i in range(1, len(res)):
+    if res[i] &gt; res[max_index]:
+        max_index = i
+
+print(max_index, res[max_index])</code></pre></div><h3>样例输入</h3><pre><code>6\n1 1 0 1 1 0\n1 0 0 1 1 1\n0 1 0 0 1 1\n0 1 0 1 0 0\n0 1 0 0 0 0\n0 0 0 1 0 0</code></pre><h3>实际运行输出</h3><pre><code>4 0.46</code></pre><p class="note">假设输入非空、特征和标签均为 0/1。保留原代码先四舍五入再选最大值的规则，平局选最小索引；Python round 与 NumPy round 在某些浮点边界可能不同。一般 ID3 应先比较未舍入增益，再对输出保留小数。删除了原代码额外的调试打印，以匹配题目输出。</p>
+<h2>五、考试记忆模板</h2><pre><code># 1. 统计总类别数量
+# 2. 计算总信息熵 H_D
+# 3. 按特征值分组，统计四个计数
+# 4. 计算每组的熵 H_0、H_1
+# 5. 条件熵 = 两组熵的加权平均
+# 6. 信息增益 = 总熵 - 条件熵
+# 7. 遍历特征，找最大增益</code></pre><p><b>口诀：</b>先算总熵，再分组；组内算熵，按比例加权；总熵减条件熵，选增益最大的特征。</p><footer>离线学习笔记 · Python 示例已验证 · 交互图示为网页原生绘制</footer></main><script>
+const D=[[1,1,0,1,1,0],[1,0,0,1,1,1],[0,1,0,0,1,1],[0,1,0,1,0,0],[0,1,0,0,0,0],[0,0,0,1,0,0]];
+function H(a,b){return [a,b].reduce((s,c)=>c?s-c/(a+b)*Math.log2(c/(a+b)):s,0)}
+function dot(v,i){return `<span class="dot ${v?'one':'zero'}" title="Sample ${i+1}, Label ${v}">${v}</span>`}
+function explore(n){document.getElementById('explore').innerHTML='<div class="flex">'+Array.from({length:6},(_,i)=>dot(i>=6-n?1:0,i)).join('')+'</div><div class="formula">C₀ = '+(6-n)+' · C₁ = '+n+' · H(D) = '+H(6-n,n).toFixed(6)+'</div>'}
+function stats(j){let c=[[0,0],[0,0]];D.forEach(r=>c[r[j]][r[5]]++);let n=c.map(r=>r[0]+r[1]),h=c.map(r=>H(...r)),cond=n[0]/6*h[0]+n[1]/6*h[1];return {c,n,h,cond,g:H(4,2)-cond}}
+function select(j){let {c,n,h,cond,g}=stats(j);document.getElementById('data').innerHTML='<table><tr><th>Sample</th>'+Array.from({length:5},(_,k)=>`<th class="${k===j?'chosen':''}">A${k}</th>`).join('')+'<th>Label</th></tr>'+D.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,k)=>`<td class="${k===j?'chosen':k===5?(v?'one':'zero'):''}">${v}</td>`).join('')+'</tr>').join('')+'</table>';document.getElementById('buttons').innerHTML=Array.from({length:5},(_,k)=>`<button class="${k===j?'active':''}" onclick="select(${k})">A${k}</button>`).join('');document.getElementById('split').innerHTML='<div class="node">Parent · 6 samples<br>'+D.map((r,i)=>dot(r[5],i)).join('')+'</div><div class="arrow">↙　　↘</div><div class="flex">'+[0,1].map(x=>`<div class="node">A${j} = ${x} · ${n[x]} samples<br>${D.map((r,i)=>r[j]===x?dot(r[5],i):'').join('')||'Empty group'}<br>Entropy = ${h[x].toFixed(4)}</div>`).join('')+'</div>';document.getElementById('counts').innerHTML=`<table><tr><th></th><th>Label 0</th><th>Label 1</th><th>Total</th></tr><tr><th>Feature 0</th><td>D_00 = ${c[0][0]}</td><td>D_01 = ${c[0][1]}</td><td>${n[0]}</td></tr><tr><th>Feature 1</th><td>D_10 = ${c[1][0]}</td><td>D_11 = ${c[1][1]}</td><td>${n[1]}</td></tr></table>`;document.getElementById('calc').innerHTML=`H(D|A${j}) = ${n[0]}/6 × ${h[0].toFixed(6)} + ${n[1]}/6 × ${h[1].toFixed(6)} = ${cond.toFixed(6)}<br>Gain = 0.918296 − ${cond.toFixed(6)} = <b>${g.toFixed(6)}</b> ≈ ${g.toFixed(2)}`;document.getElementById('bars').innerHTML='<div class="muted">Information Gain (bits)</div>'+Array.from({length:5},(_,k)=>{let v=stats(k).g;return `<div class="barrow"><button onclick="select(${k})" class="${k===j?'active':''}">A${k}</button><div class="bar ${k===4?'best':''}" style="width:${Math.max(0,v)*100}%"></div><span>${v.toFixed(2)}</span></div>`}).join('')+'<small>Scale: 0–1 bit · Green = maximum</small>'}
+async function copyCode(b){let t=document.querySelector('#fullcode code').textContent;try{await navigator.clipboard.writeText(t);b.textContent='已复制'}catch(e){let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();let ok=document.execCommand('copy');a.remove();b.textContent=ok?'已复制':'请手动复制'}}
+select(4);explore(2);
+</script></body></html>

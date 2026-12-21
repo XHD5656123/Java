@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<!-- saved from url=(0148)file:///C:/Users/10023/AppData/Local/Temp/MicrosoftEdgeDownloads/c740931e-aa90-4a22-894b-45a86d15f9bc/3D%E5%8D%B7%E7%A7%AF%E4%B8%8ESAME_Padding.html -->
+<html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>手写3D卷积 · SAME Padding</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#243449;font:16px/1.8 system-ui,sans-serif}main{max-width:980px;margin:auto;background:white;padding:clamp(18px,5vw,55px)}h1{font-size:clamp(26px,4vw,40px);line-height:1.3}h2{margin-top:42px;border-bottom:1px solid #dce3ea;padding-bottom:8px}h3{margin-top:24px}small{color:#64748b}pre{background:#eef2f7;padding:18px;border-radius:10px;overflow:auto;font:14px/1.65 monospace}button{font:inherit;border:1px solid #a9bbcc;background:white;border-radius:7px;padding:5px 15px;cursor:pointer}button.active{background:#24558b;color:white}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #dce3ea;text-align:left}.demo{border:1px solid #dce3ea;border-radius:12px;padding:16px;margin:20px 0}.flex{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center}.matrix{display:grid;gap:3px;width:max-content;margin:auto}.cell{width:30px;height:30px;display:grid;place-items:center;background:#dce9fa;border-radius:3px;font-size:14px}.pad{background:#f5e5cb}.out{background:#dcefe1}.label{text-align:center;font-size:13px;color:#526579}.note{border-left:3px solid #b68b48;padding:8px 16px;background:#fff9ed}svg{max-width:100%;height:auto}footer{margin-top:40px;color:#64748b;border-top:1px solid #ddd}
+</style></head><body><main><small>PYTHON 学习笔记 / CNN 基础</small><h1>手写 3D 卷积 — SAME Padding</h1><p>使用基础 for、if、数组索引和加减乘除实现三维卷积。</p><p class="note">样例输入为 1×5×5，卷积核为 1×3×3，但给出的输出只有 9 个数字，与步长为 1 的 SAME 模式（25 个数字）不一致；普通 VALID 计算也不能完全匹配样例。以下按标准规则实现。</p>
+<h2>一、2D 与 3D 卷积的区别</h2><div class="flex" id="dimensions"><div><svg width="210" viewBox="0 0 210 185"><rect x="12" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="48" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="48" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="73" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="73" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="98" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="98" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect></svg><div class="label">2D: Height × Width</div></div><div><svg width="210" viewBox="0 0 210 185"><rect x="48" y="12" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="73" y="12" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="98" y="12" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="123" y="12" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="148" y="12" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="48" y="37" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="73" y="37" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="98" y="37" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="123" y="37" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="148" y="37" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="48" y="62" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="73" y="62" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="98" y="62" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="123" y="62" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="148" y="62" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="48" y="87" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="73" y="87" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="98" y="87" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="123" y="87" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="148" y="87" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="48" y="112" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="73" y="112" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="98" y="112" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="123" y="112" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="148" y="112" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="36" y="24" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="61" y="24" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="86" y="24" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="111" y="24" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="136" y="24" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="36" y="49" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="61" y="49" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="86" y="49" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="111" y="49" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="136" y="49" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="36" y="74" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="61" y="74" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="86" y="74" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="111" y="74" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="136" y="74" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="36" y="99" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="61" y="99" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="86" y="99" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="111" y="99" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="136" y="99" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="36" y="124" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="61" y="124" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="86" y="124" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="111" y="124" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="136" y="124" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="24" y="36" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="49" y="36" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="74" y="36" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="99" y="36" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="124" y="36" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="24" y="61" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="49" y="61" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="74" y="61" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="99" y="61" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="124" y="61" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="24" y="86" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="49" y="86" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="74" y="86" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="99" y="86" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="124" y="86" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="24" y="111" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="49" y="111" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="74" y="111" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="99" y="111" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="124" y="111" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="24" y="136" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="49" y="136" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="74" y="136" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="99" y="136" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="124" y="136" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="48" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="48" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="48" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="73" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="73" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="73" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="98" width="24" height="24" fill="#b9d7f2" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="98" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="98" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="123" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="12" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="37" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="62" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="87" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect><rect x="112" y="148" width="24" height="24" fill="#e5e9ef" stroke="#94a3b8" stroke-width=".6"></rect></svg><div class="label">3D: Depth × Height × Width</div></div></div><p>2D 在行、列两个方向滑动；3D 增加深度方向。外层循环控制窗口位置，内层循环遍历卷积核。</p><pre><code># 2D
+for i in range(conv_m):
+    for j in range(conv_n):
+        for a in range(k):
+            for b in range(k):
+                # 对应相乘累加
+
+# 3D
+for z in range(conv_d):
+    for i in range(conv_m):
+        for j in range(conv_n):
+            for c in range(k_d):
+                for a in range(k_m):
+                    for b in range(k_n):
+                        # 对应相乘累加</code></pre><h2>二、什么是 SAME Padding？</h2><p>步长为 1 时，SAME 保持输出尺寸不变，VALID 不填充。</p><div class="demo"><button id="valid" onclick="showSame(false)" class="">VALID</button> <button id="same" onclick="showSame(true)" class="active">SAME</button><div class="flex" id="sameview"><div><div class="label">Padded input (7×7)</div><div class="matrix" style="grid-template-columns:repeat(7,30px)"><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div></div></div><span>×</span><div><div class="label">Kernel</div><div class="matrix" style="grid-template-columns:repeat(3,30px)"><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div></div></div><span>→</span><div><div class="label">Output (5×5)</div><div class="matrix" style="grid-template-columns:repeat(5,30px)"><div class="cell out">2</div><div class="cell out">2</div><div class="cell out">2</div><div class="cell out">0</div><div class="cell out">0</div><div class="cell out">1</div><div class="cell out">4</div><div class="cell out">3</div><div class="cell out">3</div><div class="cell out">0</div><div class="cell out">1</div><div class="cell out">2</div><div class="cell out">4</div><div class="cell out">2</div><div class="cell out">2</div><div class="cell out">1</div><div class="cell out">2</div><div class="cell out">2</div><div class="cell out">3</div><div class="cell out">1</div><div class="cell out">0</div><div class="cell out">2</div><div class="cell out">2</div><div class="cell out">1</div><div class="cell out">1</div></div></div></div><p id="samecaption">黄色区域为额外填充的 0，输出尺寸不变。</p></div>
+<table><tbody><tr><th>模式</th><th>输入</th><th>填充后</th><th>输出</th></tr><tr><td>VALID</td><td>1×5×5</td><td>1×5×5</td><td>1×3×3</td></tr><tr><td>SAME</td><td>1×5×5</td><td>1×7×7</td><td>1×5×5</td></tr></tbody></table><p>总填充量 = 卷积核尺寸 − 1。将填充量分配到两侧，偶数卷积核也适用（多出的一个位置放在后侧）。</p><pre><code>pad_front = (k_d - 1) // 2
+pad_back = k_d - 1 - pad_front
+pad_top = (k_m - 1) // 2
+pad_bottom = k_m - 1 - pad_top
+pad_left = (k_n - 1) // 2
+pad_right = k_n - 1 - pad_left</code></pre><h2>三、完整的傻瓜式代码</h2><p>padding=0 为 VALID，1 为 SAME；padding_mode=0 填充 0，1 填充 1，2 复制最近边界（编号 2 为暂定约定）。步长固定为 1。</p><pre><code>import numpy as np
+
+d, m, n = 1, 5, 5
+input_mat = np.array([[
+    [1,1,1,0,0],
+    [0,1,1,1,0],
+    [0,0,1,1,1],
+    [0,0,1,1,0],
+    [0,1,1,0,0]
+]])
+k_d, k_m, k_n = 1, 3, 3
+kernel = np.array([[[1,0,1],[0,1,0],[0,0,1]]])
+padding = 1
+padding_mode = 0
+
+pad_front = pad_back = 0
+pad_top = pad_bottom = 0
+pad_left = pad_right = 0
+
+if padding == 1:
+    pad_front = (k_d - 1) // 2
+    pad_back = k_d - 1 - pad_front
+    pad_top = (k_m - 1) // 2
+    pad_bottom = k_m - 1 - pad_top
+    pad_left = (k_n - 1) // 2
+    pad_right = k_n - 1 - pad_left
+
+new_d = d + pad_front + pad_back
+new_m = m + pad_top + pad_bottom
+new_n = n + pad_left + pad_right
+padding_mat = np.zeros((new_d, new_m, new_n))
+
+if padding_mode == 1:
+    for z in range(new_d):
+        for i in range(new_m):
+            for j in range(new_n):
+                padding_mat[z][i][j] = 1
+
+for z in range(d):
+    for i in range(m):
+        for j in range(n):
+            padding_mat[z+pad_front][i+pad_top][j+pad_left] = input_mat[z][i][j]
+
+if padding_mode == 2:
+    for z in range(new_d):
+        for i in range(new_m):
+            for j in range(new_n):
+                old_z = z - pad_front
+                old_i = i - pad_top
+                old_j = j - pad_left
+                if old_z &lt; 0:
+                    old_z = 0
+                if old_z &gt;= d:
+                    old_z = d - 1
+                if old_i &lt; 0:
+                    old_i = 0
+                if old_i &gt;= m:
+                    old_i = m - 1
+                if old_j &lt; 0:
+                    old_j = 0
+                if old_j &gt;= n:
+                    old_j = n - 1
+                padding_mat[z][i][j] = input_mat[old_z][old_i][old_j]
+
+conv_d = new_d - k_d + 1
+conv_m = new_m - k_m + 1
+conv_n = new_n - k_n + 1
+conv_res = np.zeros((conv_d, conv_m, conv_n))
+
+for z in range(conv_d):
+    for i in range(conv_m):
+        for j in range(conv_n):
+            total = 0
+            for c in range(k_d):
+                for a in range(k_m):
+                    for b in range(k_n):
+                        x = padding_mat[z+c][i+a][j+b]
+                        y = kernel[c][a][b]
+                        total += x * y
+            conv_res[z][i][j] = total
+
+print("padding result:")
+print(padding_mat)
+print("convolution result:")
+print(conv_res)
+print("output shape:")
+print(conv_res.shape)</code></pre><h2>四、逐步理解 Padding</h2><p>先创建更大的矩阵，再将原始数据复制到中间。原始位置 (0,0,0) 移动到 (0,1,1)。</p><div class="demo flex" id="copyview"><div><div class="label">Original</div><div class="matrix" style="grid-template-columns:repeat(5,30px)"><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div></div></div><span>→</span><div><div class="label">Padded</div><div class="matrix" style="grid-template-columns:repeat(7,30px)"><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">0</div><div class="cell ">1</div><div class="cell ">1</div><div class="cell ">0</div><div class="cell ">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div></div></div></div><pre><code>padding_mat = np.zeros((new_d, new_m, new_n))
+for z in range(d):
+    for i in range(m):
+        for j in range(n):
+            padding_mat[z+pad_front][i+pad_top][j+pad_left] = input_mat[z][i][j]</code></pre><h2>五、三种 Padding 模式</h2><div class="demo"><button onclick="showMode(0)" id="mode0" class="active">Zero</button> <button onclick="showMode(1)" id="mode1">One</button> <button onclick="showMode(2)" id="mode2">Edge</button><div class="flex" id="modeview"><div><div class="label">Input</div><div class="matrix" style="grid-template-columns:repeat(2,30px)"><div class="cell ">1</div><div class="cell ">2</div><div class="cell ">3</div><div class="cell ">4</div></div></div><span>→</span><div><div class="label">Padded input</div><div class="matrix" style="grid-template-columns:repeat(4,30px)"><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">1</div><div class="cell ">2</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell ">3</div><div class="cell ">4</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div><div class="cell pad">0</div></div></div></div><p id="modecaption">边界填充 0。</p></div><h2>六、使用 NumPy 简化 Padding</h2><pre><code>pad_width = (
+    (pad_front, pad_back),
+    (pad_top, pad_bottom),
+    (pad_left, pad_right)
+)
+if padding_mode == 0:
+    padding_mat = np.pad(input_mat, pad_width, mode='constant', constant_values=0)
+elif padding_mode == 1:
+    padding_mat = np.pad(input_mat, pad_width, mode='constant', constant_values=1)
+elif padding_mode == 2:
+    padding_mat = np.pad(input_mat, pad_width, mode='edge')</code></pre><h2>七、按照样例读取输入</h2><pre><code>d, m, n = map(int, input().split())
+input_data = list(map(int, input().split()))
+input_mat = np.array(input_data).reshape(d, m, n)
+padding = int(input())
+k_d, k_m, k_n = map(int, input().split())
+kernel_data = list(map(int, input().split()))
+kernel = np.array(kernel_data).reshape(k_d, k_m, k_n)
+padding_mode = int(input())
+
+# 完成卷积后输出
+print(*conv_res.flatten().astype(int))</code></pre><h2>八、3D 卷积通用模板</h2><pre><code>conv_d = new_d - k_d + 1
+conv_m = new_m - k_m + 1
+conv_n = new_n - k_n + 1
+conv_res = np.zeros((conv_d, conv_m, conv_n))
+
+for z in range(conv_d):
+    for i in range(conv_m):
+        for j in range(conv_n):
+            total = 0
+            for c in range(k_d):
+                for a in range(k_m):
+                    for b in range(k_n):
+                        x = padding_mat[z+c][i+a][j+b]
+                        y = kernel[c][a][b]
+                        total += x * y
+            conv_res[z][i][j] = total
+
+</code></pre><table><tbody><tr><th>操作</th><th>外层循环</th><th>内层循环</th><th>总循环层数</th></tr><tr><td>1D</td><td>1</td><td>1</td><td>2</td></tr><tr><td>2D</td><td>2</td><td>2</td><td>4</td></tr><tr><td>3D</td><td>3</td><td>3</td><td>6</td></tr></tbody></table><p><b>记忆口诀：</b>先填充；外三层控制滑动；内三层遍历卷积核；对应相乘、累加求和、保存结果。</p><footer>离线学习笔记 · 图示为 HTML/SVG 重绘</footer></main>
+<script>
+const A=[[1,1,1,0,0],[0,1,1,1,0],[0,0,1,1,1],[0,0,1,1,0],[0,1,1,0,0]], K=[[1,0,1],[0,1,0],[0,0,1]];
+function matrix(a,label,kind=()=> ''){return `<div><div class="label">${label}</div><div class="matrix" style="grid-template-columns:repeat(${a[0].length},30px)">${a.map((r,i)=>r.map((v,j)=>`<div class="cell ${kind(i,j)}">${v}</div>`).join('')).join('')}</div></div>`}
+function padded(a,mode){return Array.from({length:a.length+2},(_,i)=>Array.from({length:a[0].length+2},(_,j)=>a[i-1]?.[j-1]??(mode===2?a[Math.max(0,Math.min(a.length-1,i-1))][Math.max(0,Math.min(a[0].length-1,j-1))]:mode)))}
+function edge(a){return (i,j)=>i===0||j===0||i===a.length-1||j===a[0].length-1?'pad':''}
+function showSame(s){let a=s?padded(A,0):A;let o=Array.from({length:a.length-2},(_,i)=>Array.from({length:a[0].length-2},(_,j)=>K.reduce((sum,r,x)=>sum+r.reduce((t,v,y)=>t+v*a[i+x][j+y],0),0)));document.getElementById('sameview').innerHTML=matrix(a,s?'Padded input (7×7)':'Input (5×5)',s?edge(a):()=> '')+'<span>×</span>'+matrix(K,'Kernel')+'<span>→</span>'+matrix(o,`Output (${o.length}×${o[0].length})`,()=> 'out');document.getElementById('samecaption').textContent=s?'黄色区域为额外填充的 0，输出尺寸不变。':'不填充，输出尺寸缩小。';document.getElementById('same').classList.toggle('active',s);document.getElementById('valid').classList.toggle('active',!s)}
+function showMode(m){let a=[[1,2],[3,4]],b=padded(a,m);document.getElementById('modeview').innerHTML=matrix(a,'Input')+'<span>→</span>'+matrix(b,'Padded input',edge(b));document.getElementById('modecaption').textContent=['边界填充 0。','边界填充 1。','复制最近的原始边界元素。'][m];for(let i=0;i<3;i++)document.getElementById('mode'+i).classList.toggle('active',i===m)}
+function dimension(d){let s='';for(let z=d-1;z>=0;z--)for(let i=0;i<5;i++)for(let j=0;j<5;j++)s+=`<rect x="${12+j*25+z*12}" y="${48+i*25-z*12}" width="24" height="24" fill="${i<3&&j<3&&z<2?'#b9d7f2':'#e5e9ef'}" stroke="#94a3b8" stroke-width=".6"/>`;return `<div><svg width="210" viewBox="0 0 210 185">${s}</svg><div class="label">${d===1?'2D: Height × Width':'3D: Depth × Height × Width'}</div></div>`}
+document.getElementById('dimensions').innerHTML=dimension(1)+dimension(4);
+document.getElementById('copyview').innerHTML=matrix(A,'Original')+'<span>→</span>'+matrix(padded(A,0),'Padded',edge(padded(A,0)));
+showSame(true);showMode(0);
+</script></body></html>

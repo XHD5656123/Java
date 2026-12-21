@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- saved from url=(0162)file:///C:/Users/10023/AppData/Local/Temp/MicrosoftEdgeDownloads/437f4e7d-8360-49bc-9185-fd96155ff0fe/2D%E5%8D%B7%E7%A7%AF%E4%B8%8EMax_Mean%E6%B1%A0%E5%8C%96.html -->
+<html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>手写 2D 卷积与池化</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#243449;font:16px/1.8 system-ui,sans-serif}main{max-width:980px;margin:auto;background:white;padding:clamp(18px,5vw,55px)}h1{font-size:clamp(26px,4vw,40px);line-height:1.3}h2{margin-top:42px;border-bottom:1px solid #dce3ea;padding-bottom:8px}small,.label{color:#64748b}pre{background:#eef2f7;padding:18px;border-radius:10px;overflow:auto;font:14px/1.65 monospace}button{font:inherit;border:1px solid #a9bbcc;background:white;border-radius:7px;padding:5px 15px;cursor:pointer}button.active{background:#24558b;color:white}button:disabled{opacity:.4;cursor:default}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #dce3ea;text-align:left}.demo{border:1px solid #dce3ea;border-radius:12px;padding:16px;margin:20px 0}.flex{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center}.matrix{display:grid;gap:4px;width:max-content;margin:auto}.cell{width:34px;height:34px;display:grid;place-items:center;background:#eef2f7;border-radius:4px;font-size:14px}.blue{background:#d5e6fa;color:#20589a}.gold{background:#f5e5cb;color:#855c20}.green{background:#cdead8;color:#18633a}.selected{outline:2px solid #24558b;font-weight:bold}.label{text-align:center;font-size:13px}.note{border-left:3px solid #b68b48;padding:8px 16px;background:#fff9ed}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}input[type=range]{flex:1;min-width:80px}footer{margin-top:40px;color:#64748b;border-top:1px solid #ddd} .formula{text-align:center;font-family:monospace;font-size:16px;padding:12px}
+</style></head><body><main><small>PYTHON 学习笔记 / CNN 基础 / 02D</small><h1>手写 2D 卷积 + 池化</h1><p>从四层 for 循环理解 Convolution、Max Pooling 和 Average Pooling。</p>
+<h2>一、二维卷积（Convolution）</h2><p>卷积核在输入矩阵上滑动，每次对应相乘再求和。这里输入为 5×3，卷积核为 2×2，步长为 1，无填充。</p>
+<div class="demo"><div class="flex" id="conv"><div><div class="label">Input (5×3)</div><div class="matrix" style="grid-template-columns:repeat(3,34px)"><div class="cell blue selected">1</div><div class="cell blue selected">2</div><div class="cell ">3</div><div class="cell blue selected">4</div><div class="cell blue selected">5</div><div class="cell ">6</div><div class="cell ">7</div><div class="cell ">8</div><div class="cell ">9</div><div class="cell ">10</div><div class="cell ">11</div><div class="cell ">12</div><div class="cell ">13</div><div class="cell ">14</div><div class="cell ">15</div></div></div><span>×</span><div><div class="label">Kernel (2×2)</div><div class="matrix" style="grid-template-columns:repeat(2,34px)"><div class="cell gold">1</div><div class="cell gold">0</div><div class="cell gold">0</div><div class="cell gold">1</div></div></div><span>→</span><div><div class="label">Output (4×2)</div><div class="matrix" style="grid-template-columns:repeat(2,34px)"><div class="cell green selected">6</div><div class="cell ">?</div><div class="cell ">?</div><div class="cell ">?</div><div class="cell ">?</div><div class="cell ">?</div><div class="cell ">?</div><div class="cell ">?</div></div></div></div><div class="formula" id="formula" aria-live="polite">1×1 + 2×0 + 4×0 + 5×1 = 6</div><div class="controls"><button id="prev" onclick="step(-1)" disabled="">上一步</button><input aria-label="卷积滑动位置" id="slider" type="range" min="0" max="7" value="0" oninput="draw(+this.value)"><button id="next" onclick="step(1)">下一步</button><button onclick="draw(0)">重置</button></div><div class="label" id="position">Step 1/8 · i=0, j=0</div></div>
+<h3>为什么输出是 4×2？</h3><p>输出行数 = m − k + 1 = 4；输出列数 = n − k + 1 = 2。</p><pre><code>conv_m = m - k + 1
+conv_n = n - k + 1
+conv_res = np.zeros((conv_m, conv_n))
+
+for i in range(conv_m):
+    for j in range(conv_n):
+        total = 0
+        for a in range(k):
+            for b in range(k):
+                x = input_mat[i+a][j+b]
+                y = kernel[a][b]
+                total += x * y
+        conv_res[i][j] = total
+
+print(conv_res)
+
+</code></pre><table><tbody><tr><th>变量</th><th>含义</th></tr><tr><td>i, j</td><td>卷积核左上角的行、列</td></tr><tr><td>a, b</td><td>卷积核内部的行、列</td></tr><tr><td>i+a, j+b</td><td>输入矩阵中对应位置</td></tr></tbody></table>
+<h3>第一次卷积的计算过程</h3><table><tbody><tr><th>a</th><th>b</th><th>x</th><th>y</th><th>x × y</th><th>total</th></tr><tr><td>0</td><td>0</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>0</td><td>1</td><td>2</td><td>0</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>4</td><td>0</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>5</td><td>1</td><td>5</td><td>6</td></tr></tbody></table>
+<h2>二、二维池化（Pooling）</h2><p>窗口为 2×2，步长为 2。最大池化取最大值，平均池化计算平均值。</p><div class="demo"><button id="max" onclick="pool(true)" class="active">Max Pooling</button> <button id="mean" onclick="pool(false)" class="">Average Pooling</button><div class="flex" id="pool"><div><div class="label">Convolution output</div><div class="matrix" style="grid-template-columns:repeat(2,34px)"><div class="cell blue">6</div><div class="cell blue">8</div><div class="cell blue">12</div><div class="cell blue selected">14</div><div class="cell gold">18</div><div class="cell gold">20</div><div class="cell gold">24</div><div class="cell gold selected">26</div></div></div><span>→</span><div><div class="label">Pooling output</div><div class="matrix" style="grid-template-columns:repeat(1,34px)"><div class="cell blue">14</div><div class="cell gold">26</div></div></div></div><div class="formula" id="poolformula" aria-live="polite">max(6, 8, 12, 14) = 14<br>max(18, 20, 24, 26) = 26</div></div>
+<h3>池化结果的尺寸</h3><pre><code>pool_m = (conv_m + 1) // 2
+pool_n = (conv_n + 1) // 2
+pooling_res = np.zeros((pool_m, pool_n))</code></pre><p>奇数尺寸向上取整。本题边缘不足 2×2 的窗口仍然参与计算。</p><table><tbody><tr><th>输入尺寸</th><th>池化后尺寸</th></tr><tr><td>2</td><td>1</td></tr><tr><td>3</td><td>2</td></tr><tr><td>4</td><td>2</td></tr><tr><td>5</td><td>3</td></tr><tr><td>6</td><td>3</td></tr></tbody></table>
+<h3>最大池化：不使用 np.max()</h3><pre><code>for i in range(pool_m):
+    for j in range(pool_n):
+        max_value = conv_res[i*2][j*2]
+        for a in range(2):
+            for b in range(2):
+                row = i*2 + a
+                col = j*2 + b
+                if row &lt; conv_m and col &lt; conv_n:
+                    value = conv_res[row][col]
+                    if value &gt; max_value:
+                        max_value = value
+        pooling_res[i][j] = max_value</code></pre><p>最大值不能初始化为 0，因为输入可能全为负数。</p><h3>平均池化：不使用 np.mean()</h3><pre><code>for i in range(pool_m):
+    for j in range(pool_n):
+        total = 0
+        count = 0
+        for a in range(2):
+            for b in range(2):
+                row = i*2 + a
+                col = j*2 + b
+                if row &lt; conv_m and col &lt; conv_n:
+                    total += conv_res[row][col]
+                    count += 1
+        pooling_res[i][j] = total / count</code></pre><p>使用 count 记录实际元素数量，而不是固定除以 4，避免边缘窗口计算错误。</p>
+<h2>三、完整傻瓜式代码</h2><button onclick="copyCode(this)">复制完整代码</button><div id="fullcode"><pre><code>import numpy as np
+
+m = 5
+n = 3
+k = 2
+pooling_type = 1  # 1: 最大池化，0: 平均池化
+
+input_mat = np.array([
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9],
+    [10, 11, 12],
+    [13, 14, 15]
+])
+kernel = np.array([[1, 0], [0, 1]])
+
+# 1. 卷积：步长为1，不填充
+conv_m = m - k + 1
+conv_n = n - k + 1
+conv_res = np.zeros((conv_m, conv_n))
+
+for i in range(conv_m):
+    for j in range(conv_n):
+        total = 0
+        for a in range(k):
+            for b in range(k):
+                x = input_mat[i+a][j+b]
+                y = kernel[a][b]
+                total += x * y
+        conv_res[i][j] = total
+
+print(conv_res)
+
+# 2. 池化：窗口2×2，步长为2
+pool_m = (conv_m + 1) // 2
+pool_n = (conv_n + 1) // 2
+pooling_res = np.zeros((pool_m, pool_n))
+
+for i in range(pool_m):
+    for j in range(pool_n):
+        total = 0
+        count = 0
+        max_value = conv_res[i*2][j*2]
+
+        for a in range(2):
+            for b in range(2):
+                row = i * 2 + a
+                col = j * 2 + b
+
+                if row &lt; conv_m and col &lt; conv_n:
+                    value = conv_res[row][col]
+                    total += value
+                    count += 1
+                    if value &gt; max_value:
+                        max_value = value
+
+        if pooling_type == 1:
+            pooling_res[i][j] = max_value
+        elif pooling_type == 0:
+            pooling_res[i][j] = total / count
+
+if pooling_type == 1:
+    print('max pooling result:', pooling_res)
+elif pooling_type == 0:
+    print('average pooling result:', pooling_res)
+</code></pre></div><h3>运行结果（已验证）</h3><pre><code>[[ 6.  8.]
+ [12. 14.]
+ [18. 20.]
+ [24. 26.]]
+
+max pooling result: [[14.]
+                     [26.]]
+
+average pooling result: [[10.]
+                         [22.]]</code></pre><h2>四、卷积与池化的区别</h2><table><tbody><tr><th>对比</th><th>卷积</th><th>最大池化</th><th>平均池化</th></tr><tr><td>核心计算</td><td>相乘求和</td><td>比较大小</td><td>求和除以数量</td></tr><tr><td>权重</td><td>需要</td><td>不需要</td><td>不需要</td></tr><tr><td>本题步长</td><td>1</td><td>2</td><td>2</td></tr><tr><td>输出</td><td>4×2</td><td>2×1</td><td>2×1</td></tr></tbody></table>
+<h2>五、通用四层循环模板</h2><pre><code>for i in range(out_m):
+    for j in range(out_n):
+        for a in range(window_m):
+            for b in range(window_n):
+                row = i * stride + a
+                col = j * stride + b
+                if row &lt; in_m and col &lt; in_n:
+                    value = input_mat[row][col]
+                    # 卷积：total += value * kernel[a][b]
+                    # 最大池化：比较并更新最大值
+                    # 平均池化：累加并统计数量</code></pre><p><b>记忆口诀：</b>外两层控制滑动，内两层遍历窗口；卷积乘完再加，最大池化比较大小，平均池化求和再除。</p><p class="note">严格来说，这里未翻转卷积核，属于互相关；深度学习通常也称其为卷积。本题卷积核对称，两者结果一致。边缘池化保留不完整窗口，与原代码一致。</p><footer>离线学习笔记 · 交互图示由 HTML/CSS/JavaScript 重绘</footer></main>
+<script>
+const A=[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],K=[[1,0],[0,1]],C=A.slice(0,-1).map((r,i)=>r.slice(0,-1).map((v,j)=>K.reduce((s,row,a)=>s+row.reduce((t,w,b)=>t+w*A[i+a][j+b],0),0)));
+let current=0;
+function matrix(a,label,style=()=>'',value=(v)=>v){return `<div><div class="label">${label}</div><div class="matrix" style="grid-template-columns:repeat(${a[0].length},34px)">${a.map((r,i)=>r.map((v,j)=>`<div class="cell ${style(i,j,v)}">${value(v,i,j)}</div>`).join('')).join('')}</div></div>`}
+function draw(s){current=s;let r=Math.floor(s/2),c=s%2;document.getElementById('conv').innerHTML=matrix(A,'Input (5×3)',(i,j)=>i>=r&&i<r+2&&j>=c&&j<c+2?'blue selected':'')+'<span>×</span>'+matrix(K,'Kernel (2×2)',()=> 'gold')+'<span>→</span>'+matrix(C,'Output (4×2)',(i,j)=>i*2+j===s?'green selected':i*2+j<s?'green':'',(v,i,j)=>i*2+j<=s?v:'?');document.getElementById('formula').textContent=`${A[r][c]}×1 + ${A[r][c+1]}×0 + ${A[r+1][c]}×0 + ${A[r+1][c+1]}×1 = ${C[r][c]}`;document.getElementById('position').textContent=`Step ${s+1}/8 · i=${r}, j=${c}`;document.getElementById('slider').value=s;document.getElementById('prev').disabled=s===0;document.getElementById('next').disabled=s===7}
+function step(n){draw(Math.max(0,Math.min(7,current+n)))}
+function pool(max){let groups=[C.slice(0,2).flat(),C.slice(2,4).flat()];let out=groups.map(g=>[max?Math.max(...g):g.reduce((a,b)=>a+b,0)/g.length]);document.getElementById('pool').innerHTML=matrix(C,'Convolution output',(i,j,v)=>(i<2?'blue':'gold')+(max&&v===out[Math.floor(i/2)][0]?' selected':''))+'<span>→</span>'+matrix(out,'Pooling output',(i)=>i===0?'blue':'gold');document.getElementById('poolformula').innerHTML=groups.map((g,i)=>max?`max(${g.join(', ')}) = ${out[i][0]}`:`(${g.join(' + ')}) / ${g.length} = ${out[i][0]}`).join('<br>');document.getElementById('max').classList.toggle('active',max);document.getElementById('mean').classList.toggle('active',!max)}
+async function copyCode(b){let t=document.querySelector('#fullcode code').textContent;try{await navigator.clipboard.writeText(t);b.textContent='已复制'}catch(e){let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();let ok=document.execCommand('copy');a.remove();b.textContent=ok?'已复制':'请手动选择代码复制'}}
+draw(0);pool(true);
+</script></body></html>

@@ -1,0 +1,209 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K-Means · 聚类算法学习笔记</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#243449;font:16px/1.8 system-ui,sans-serif}main{max-width:1000px;margin:auto;background:white;padding:clamp(16px,5vw,55px)}h1{font-size:clamp(26px,4vw,40px);line-height:1.3}h2{margin-top:42px;border-bottom:1px solid #dce3ea;padding-bottom:8px}small,.muted{color:#64748b}pre{background:#eef2f7;padding:18px;border-radius:10px;overflow:auto;font:14px/1.65 monospace}button{font:inherit;border:1px solid #a9bbcc;background:white;border-radius:7px;padding:5px 12px;cursor:pointer}button.active{background:#24558b;color:white}button:disabled{opacity:.4}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px;border-bottom:1px solid #dce3ea;text-align:center;white-space:nowrap}.demo{border:1px solid #dce3ea;border-radius:12px;padding:16px;margin:20px 0}.flex{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}.blue{background:#dce9fa}.gold{background:#f5e5cb}.green{background:#dcefe1}.note{border-left:3px solid #b68b48;padding:8px 16px;background:#fff9ed}.formula{text-align:center;font-family:monospace;padding:10px;overflow-wrap:anywhere}.scroll{overflow-x:auto}footer{margin-top:40px;border-top:1px solid #ddd;color:#64748b}svg{width:100%;max-width:650px;height:auto;display:block;margin:auto}input[type=range]{flex:1;min-width:80px}.flow span{padding:8px;border:1px solid #dce3ea;border-radius:7px}.legend{font-size:13px;text-align:center}.swatch{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px}
+</style></head><body><main><small>PYTHON 学习笔记 / 机器学习 / K-MEANS</small><h1>K-Means 聚类算法</h1><p>先读懂 NumPy 原代码，再使用基础 Python 手写。7 个二维样本，2 个簇，固定迭代 4 次。</p><div class="flex flow"><span>Initialize</span>→<span>Distance</span>→<span>Assign</span>→<span>Update</span>↻</div>
+<h2>一、读懂数据与任务</h2><pre><code>nodes = [[0, 1], [1, 2], [3, 1], [6, 7], [9, 10], [4, 5], [5, 4]]
+center = [[1, 1], [2, 2]]
+k_iter = 4</code></pre><p>nodes 是七个二维坐标；center 是两个初始中心；K=2 表示簇数，k_iter=4 表示迭代次数，两者不同。K-Means 是无监督学习，不需要已知类别；KNN 是利用已知标签投票的监督分类方法。</p>
+<h2>二、逐段读懂原代码</h2><h3>1. 转换为 NumPy 数组</h3><pre><code>nodes_arr = np.array(nodes)
+center_arr = np.array(center)</code></pre><p>nodes_arr.shape 为 (7,2)，center_arr.shape 为 (2,2)。原代码中心是整数数组，均值赋值会向零截断，例如 1.67 变成 1。标准算法应使用 dtype=float。</p>
+<h3>2. 广播：计算所有点到所有中心的距离</h3><pre><code>nodes_center_dist_x = nodes_arr[:,0][:,np.newaxis] - center_arr[:,0]
+nodes_center_dist_y = nodes_arr[:,1][:,np.newaxis] - center_arr[:,1]
+nodes_center_dist = np.sqrt(nodes_center_dist_x**2 + nodes_center_dist_y**2)</code></pre><p>nodes_arr[:,0] 取所有 x 坐标，形状 (7,)；[:,np.newaxis] 变成 (7,1)。中心 x 坐标形状为 (2,)，广播后得到 (7,2)，每一行是一个样本，每一列是一个中心。y 同理。</p><div class="demo"><div class="flex"><div><div class="muted">Sample x · 7×1</div><table><tr><td class="blue">0</td></tr><tr><td class="blue">1</td></tr><tr><td class="blue">3</td></tr><tr><td class="blue">6</td></tr><tr><td class="blue">9</td></tr><tr><td class="blue">4</td></tr><tr><td class="blue">5</td></tr></table></div><b>−</b><div><div class="muted">Center x · 1×2</div><table><tr><td class="gold">1</td><td class="gold">2</td></tr></table></div><b>=</b><div><div class="muted">Broadcast · 7×2</div><table><tr><td class="green">-1</td><td class="green">-2</td></tr><tr><td class="green">0</td><td class="green">-1</td></tr><tr><td class="green">2</td><td class="green">1</td></tr><tr><td class="green">5</td><td class="green">4</td></tr><tr><td class="green">8</td><td class="green">7</td></tr><tr><td class="green">3</td><td class="green">2</td></tr><tr><td class="green">4</td><td class="green">3</td></tr></table></div></div><div class="formula">distance = √((x − cx)² + (y − cy)²)</div></div>
+<h3>3. argmin：选择最近的中心</h3><pre><code>min_dist_id = np.argmin(nodes_center_dist, axis=1)</code></pre><p>axis=1 表示每行比较两个中心，返回最小值的列索引，而不是距离本身。距离相等时选第一个中心。第一次迭代的分配结果是 [0, 0, 1, 1, 1, 1, 1]。</p>
+<h3>4. where 与 mean：更新中心</h3><pre><code>def update_center(id_arr):
+    for i in range(len(center)):
+        idx = np.where(id_arr == i)
+        tmp_nodes = nodes_arr[idx]
+        if len(tmp_nodes) == 0:
+            continue
+        center_arr[i] = np.mean(tmp_nodes, axis=0)</code></pre><p>np.where 返回满足条件的索引元组；nodes_arr[idx] 取出对应样本。axis=0 分别求 x、y 的平均值。空簇保持旧中心，避免对空数组求均值。第一次簇 0 包含 (0,1)、(1,2)，新中心应为 (0.5,1.5)，整数版本却变为 (0,1)。</p>
+<h2>三、交互式 K-Means 迭代演示</h2><p>选择整数或浮点中心，再逐步查看每次分配和更新。圆点颜色表示本轮分簇，空心十字为旧中心，实心菱形为更新后的中心，虚线显示移动方向。</p><div class="demo"><div class="flex"><button id="int" onclick="modeSet('int')">Original · Integer</button><button id="float" onclick="modeSet('float')">Standard · Float</button></div><svg id="plot" viewBox="0 0 560 430" role="img" aria-label="K-means cluster scatter plot"></svg><div class="legend"><span class="swatch" style="background:#3979b9"></span>Cluster 0　<span class="swatch" style="background:#c28a36"></span>Cluster 1　◇ Updated center</div><div class="flex"><button id="prev" onclick="step(-1)">上一步</button><input id="slider" type="range" min="0" max="3" value="0" oninput="draw(+this.value)"><button id="next" onclick="step(1)">下一步</button><button onclick="draw(0)">重置</button></div><div class="formula" id="status"></div><div class="scroll" id="dist"></div><div id="means"></div></div>
+<h3>4 次迭代中心对照</h3><div class="scroll" id="history"></div>
+<h2>四、读懂最后的输出排序</h2><pre><code>for i in range(len(center_arr)):
+    print(f&#x27;center {i}: {center_arr[i]}&#x27;)
+    idx = np.where(min_dist_id == i)
+    tmp_nodes = nodes_arr[idx]
+    if len(tmp_nodes) == 0:
+        continue
+    inside_dist = np.linalg.norm(tmp_nodes - center_arr[i], axis=1)
+    for sort_idx in np.argsort(inside_dist):
+        print(tmp_nodes[sort_idx])</code></pre><p>先按簇取出样本，再计算这些样本到更新后中心的距离，按距离升序输出。np.argsort 返回的是簇内局部索引，不是原始全局索引。注意原代码输出的是最后一次更新之前分配的标签；一般需要最终再分配一次以确保标签与最终中心一致。本例两种模式的最后分配均已稳定。</p><div class="demo" id="sorted"></div>
+<h2>五、原始完整代码</h2><details><summary>展开原代码</summary><pre><code>import os
+import numpy as np
+nodes = [[0,1],[1,2],[3,1],[6,7],[9,10],[4,5],[5,4]]
+center = [[1,1],[2,2]]
+k_iter = 4
+nodes_arr = np.array(nodes)
+center_arr = np.array(center)
+
+def update_center(id_arr):
+    for i in range(len(center)):
+        idx = np.where(id_arr == i)
+        tmp_nodes = nodes_arr[idx]
+        if len(tmp_nodes) == 0:
+            continue
+        center_arr[i] = np.mean(tmp_nodes, axis=0)
+
+for i in range(k_iter):
+    nodes_center_dist_x = (nodes_arr[:,0][:,np.newaxis] - center_arr[:,0])
+    nodes_center_dist_y = (nodes_arr[:,1][:,np.newaxis] - center_arr[:,1])
+    nodes_center_dist = np.sqrt(nodes_center_dist_x**2 + nodes_center_dist_y**2)
+    min_dist_id = np.argmin(nodes_center_dist, axis=1)
+    update_center(min_dist_id)
+
+for i in range(len(center_arr)):
+    print(f&#x27;center {i}: {center_arr[i]}&#x27;)
+    idx = np.where(min_dist_id == i)
+    tmp_nodes = nodes_arr[idx]
+    if len(tmp_nodes) == 0:
+        continue
+    inside_dist = np.linalg.norm(tmp_nodes - center_arr[i], axis=1)
+    for sort_idx in np.argsort(inside_dist):
+        print(tmp_nodes[sort_idx])</code></pre></details>
+<h2>六、对应的傻瓜式写法</h2><table><tr><th>原写法</th><th>基础写法</th></tr><tr><td>np.newaxis + 广播</td><td>外层遍历样本，内层遍历中心</td></tr><tr><td>np.sqrt / np.linalg.norm</td><td>(dx**2 + dy**2)**0.5</td></tr><tr><td>np.argmin(axis=1)</td><td>for + if 找最小距离</td></tr><tr><td>np.where</td><td>if min_dist_id[i] == j</td></tr><tr><td>np.mean(axis=0)</td><td>sum_x、sum_y、count</td></tr><tr><td>np.argsort</td><td>[distance, idx] + sort()</td></tr></table><h3>1. 找最近中心</h3><pre><code>    # 1. 为每个样本寻找最近的中心
+    min_dist_id = []
+    for point in nodes:
+        best_id = 0
+        min_dist = float(&#x27;inf&#x27;)
+
+        for j in range(len(center)):
+            dx = point[0] - center[j][0]
+            dy = point[1] - center[j][1]
+            dist = (dx ** 2 + dy ** 2) ** 0.5
+
+            if dist &lt; min_dist:
+                min_dist = dist
+                best_id = j
+
+        min_dist_id.append(best_id)
+
+</code></pre><h3>2. 更新中心</h3><pre><code>    # 2. 按类别统计坐标并更新中心
+    for j in range(len(center)):
+        sum_x = 0
+        sum_y = 0
+        count = 0
+
+        for i in range(len(nodes)):
+            if min_dist_id[i] == j:
+                sum_x += nodes[i][0]
+                sum_y += nodes[i][1]
+                count += 1
+
+        if count &gt; 0:
+            new_x = sum_x / count
+            new_y = sum_y / count
+
+            if integer_center:
+                new_x = int(new_x)
+                new_y = int(new_y)
+
+            center[j] = [new_x, new_y]
+
+</code></pre><h3>3. 完整纯 Python 代码</h3><button onclick="copyCode(this)">复制完整代码</button><div id="fullcode"><pre><code>nodes = [[0,1],[1,2],[3,1],[6,7],[9,10],[4,5],[5,4]]
+center = [[1,1],[2,2]]
+k_iter = 4
+
+# False: 标准浮点中心；True: 模拟原代码整数截断
+integer_center = False
+
+for t in range(k_iter):
+    # 1. 为每个样本寻找最近的中心
+    min_dist_id = []
+    for point in nodes:
+        best_id = 0
+        min_dist = float(&#x27;inf&#x27;)
+
+        for j in range(len(center)):
+            dx = point[0] - center[j][0]
+            dy = point[1] - center[j][1]
+            dist = (dx ** 2 + dy ** 2) ** 0.5
+
+            if dist &lt; min_dist:
+                min_dist = dist
+                best_id = j
+
+        min_dist_id.append(best_id)
+
+    # 2. 按类别统计坐标并更新中心
+    for j in range(len(center)):
+        sum_x = 0
+        sum_y = 0
+        count = 0
+
+        for i in range(len(nodes)):
+            if min_dist_id[i] == j:
+                sum_x += nodes[i][0]
+                sum_y += nodes[i][1]
+                count += 1
+
+        if count &gt; 0:
+            new_x = sum_x / count
+            new_y = sum_y / count
+
+            if integer_center:
+                new_x = int(new_x)
+                new_y = int(new_y)
+
+            center[j] = [new_x, new_y]
+
+# 3. 按簇输出，簇内按距离从小到大排序
+for j in range(len(center)):
+    print(&#x27;center&#x27;, j, &#x27;:&#x27;, center[j])
+    distance_list = []
+
+    for i in range(len(nodes)):
+        if min_dist_id[i] == j:
+            dx = nodes[i][0] - center[j][0]
+            dy = nodes[i][1] - center[j][1]
+            dist = (dx ** 2 + dy ** 2) ** 0.5
+            distance_list.append([dist, i])
+
+    distance_list.sort()
+
+    for item in distance_list:
+        idx = item[1]
+        print(nodes[idx])</code></pre></div><p>默认使用标准浮点中心。若要模拟原代码，将 integer_center 改为 True。严格小于保证中心距离相同时选较小索引；空簇不更新。簇内距离相同则按原样本索引排序，NumPy 默认 argsort 不保证稳定顺序。</p>
+<h2>七、实际运行结果</h2><div class="flex" style="align-items:start"><div style="flex:1;min-width:220px"><b>原 NumPy 整数版</b><pre><code>center 0: [1 1]
+[0 1]
+[1 2]
+[3 1]
+center 1: [6 6]
+[6 7]
+[4 5]
+[5 4]
+[ 9 10]
+</code></pre></div><div style="flex:1;min-width:220px"><b>标准 NumPy 浮点版</b><pre><code>center 0: [1.33333333 1.33333333]
+[1 2]
+[0 1]
+[3 1]
+center 1: [6.  6.5]
+[6 7]
+[4 5]
+[5 4]
+[ 9 10]
+</code></pre></div></div><p>纯 Python 两种模式的最终中心与标签均已和相应 NumPy 版本实际对照验证。</p>
+<h2>八、考试记忆模板</h2><pre><code>for t in range(k_iter):
+    # 1. 遍历样本
+    # 2. 遍历中心，计算欧氏距离
+    # 3. 找最小距离，记录中心索引
+    # 4. 遍历每个簇，统计坐标和数量
+    # 5. 求平均值，更新中心
+# 6. 按题目要求输出</code></pre><p><b>口诀：</b>先定中心，距离找最近；同簇求平均，更新再迭代。</p><p class="note">本笔记保留原题固定四次迭代和输出逻辑。标准 K-Means 通常还可设置收敛停止条件，并在结束后重新分配标签。整数截断不是标准 K-Means 的要求。</p><footer>离线学习笔记 · Python 示例已验证 · 交互图示为网页原生绘制</footer></main><script>
+const N=[[0, 1], [1, 2], [3, 1], [6, 7], [9, 10], [4, 5], [5, 4]],H={"int": [{"before": [[1, 1], [2, 2]], "after": [[0, 1], [5, 5]], "dist": [[1.0, 2.23606797749979], [1.0, 1.0], [2.0, 1.4142135623730951], [7.810249675906654, 6.4031242374328485], [12.041594578792296, 10.63014581273465], [5.0, 3.605551275463989], [5.0, 3.605551275463989]], "ids": [0, 0, 1, 1, 1, 1, 1]}, {"before": [[0, 1], [5, 5]], "after": [[1, 1], [6, 6]], "dist": [[0.0, 6.4031242374328485], [1.4142135623730951, 5.0], [3.0, 4.47213595499958], [8.48528137423857, 2.23606797749979], [12.727922061357855, 6.4031242374328485], [5.656854249492381, 1.0], [5.830951894845301, 1.0]], "ids": [0, 0, 0, 1, 1, 1, 1]}, {"before": [[1, 1], [6, 6]], "after": [[1, 1], [6, 6]], "dist": [[1.0, 7.810249675906654], [1.0, 6.4031242374328485], [2.0, 5.830951894845301], [7.810249675906654, 1.0], [12.041594578792296, 5.0], [5.0, 2.23606797749979], [5.0, 2.23606797749979]], "ids": [0, 0, 0, 1, 1, 1, 1]}, {"before": [[1, 1], [6, 6]], "after": [[1, 1], [6, 6]], "dist": [[1.0, 7.810249675906654], [1.0, 6.4031242374328485], [2.0, 5.830951894845301], [7.810249675906654, 1.0], [12.041594578792296, 5.0], [5.0, 2.23606797749979], [5.0, 2.23606797749979]], "ids": [0, 0, 0, 1, 1, 1, 1]}], "float": [{"before": [[1.0, 1.0], [2.0, 2.0]], "after": [[0.5, 1.5], [5.4, 5.4]], "dist": [[1.0, 2.23606797749979], [1.0, 1.0], [2.0, 1.4142135623730951], [7.810249675906654, 6.4031242374328485], [12.041594578792296, 10.63014581273465], [5.0, 3.605551275463989], [5.0, 3.605551275463989]], "ids": [0, 0, 1, 1, 1, 1, 1]}, {"before": [[0.5, 1.5], [5.4, 5.4]], "after": [[1.3333333333333333, 1.3333333333333333], [6.0, 6.5]], "dist": [[0.7071067811865476, 6.9656299069072], [0.7071067811865476, 5.560575509783138], [2.5495097567963922, 5.011985634456668], [7.7781745930520225, 1.7088007490635058], [12.020815280171307, 5.841232746604092], [4.949747468305833, 1.456021977856104], [5.1478150704935, 1.456021977856104]], "ids": [0, 0, 0, 1, 1, 1, 1]}, {"before": [[1.3333333333333333, 1.3333333333333333], [6.0, 6.5]], "after": [[1.3333333333333333, 1.3333333333333333], [6.0, 6.5]], "dist": [[1.3743685418725535, 8.139410298049853], [0.7453559924999299, 6.726812023536855], [1.699673171197595, 6.264982043070834], [7.340905181848414, 0.5], [11.571036638473188, 4.6097722286464435], [4.533823502911814, 2.5], [4.533823502911814, 2.692582403567252]], "ids": [0, 0, 0, 1, 1, 1, 1]}, {"before": [[1.3333333333333333, 1.3333333333333333], [6.0, 6.5]], "after": [[1.3333333333333333, 1.3333333333333333], [6.0, 6.5]], "dist": [[1.3743685418725535, 8.139410298049853], [0.7453559924999299, 6.726812023536855], [1.699673171197595, 6.264982043070834], [7.340905181848414, 0.5], [11.571036638473188, 4.6097722286464435], [4.533823502911814, 2.5], [4.533823502911814, 2.692582403567252]], "ids": [0, 0, 0, 1, 1, 1, 1]}]};
+let mode='float',t=0;const colors=['#3979b9','#c28a36'],fmt=x=>Number(x.toFixed(4)),pair=a=>'('+a.map(fmt).join(', ')+')';
+function modeSet(m){mode=m;draw(t)}
+function step(d){draw(Math.max(0,Math.min(3,t+d)))}
+function draw(i){t=i;let r=H[mode][i],X=x=>60+x*34,Y=y=>380-y*32,s='';
+for(let j=0;j<=10;j++){s+=`<path d="M${X(j)} 28 V380 M60 ${Y(j)} H434" stroke="#e3e9ef" fill="none"/><text x="${X(j)}" y="399" font-size="11" text-anchor="middle" fill="#64748b">${j}</text><text x="47" y="${Y(j)+4}" font-size="11" text-anchor="end" fill="#64748b">${j}</text>`}
+s+='<path d="M60 28 V380 H434" fill="none" stroke="#64748b"/><text x="245" y="421" text-anchor="middle" fill="#526579">X coordinate</text><text transform="translate(16 210) rotate(-90)" text-anchor="middle" fill="#526579">Y coordinate</text>';
+N.forEach((p,j)=>{let c=r.before[r.ids[j]];s+=`<line x1="${X(p[0])}" y1="${Y(p[1])}" x2="${X(c[0])}" y2="${Y(c[1])}" stroke="${colors[r.ids[j]]}" opacity=".25" stroke-dasharray="3 4"/>`});
+N.forEach((p,j)=>{s+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6" fill="${colors[r.ids[j]]}" stroke="white"/><text x="${X(p[0])+9}" y="${Y(p[1])-9}" font-size="12" fill="#334155">P${j} ${pair(p)}</text>`});
+r.before.forEach((p,j)=>{let q=r.after[j],x=X(p[0]),y=Y(p[1]),u=X(q[0]),v=Y(q[1]);s+=`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${colors[j]}" stroke-width="2" stroke-dasharray="5 3"/><circle cx="${x}" cy="${y}" r="10" fill="none" stroke="${colors[j]}" stroke-width="2"/><path d="M${x-6} ${y}h12 M${x} ${y-6}v12" stroke="${colors[j]}" stroke-width="2"/><path d="M${u} ${v-10}l10 10 -10 10 -10 -10z" fill="${colors[j]}" stroke="white" stroke-width="2"/><text x="${u+12}" y="${v+17}" font-size="12" font-weight="bold" fill="${colors[j]}">C${j} ${pair(q)}</text>`});
+document.getElementById('plot').innerHTML=s;document.getElementById('status').textContent=`Iteration ${i+1}/4 · ${mode==='int'?'Integer centers':'Float centers'}`;document.getElementById('slider').value=i;document.getElementById('prev').disabled=i===0;document.getElementById('next').disabled=i===3;for(let m of ['int','float'])document.getElementById(m).classList.toggle('active',m===mode);
+document.getElementById('dist').innerHTML='<table><tr><th>Point</th><th>Distance C0</th><th>Distance C1</th><th>Assigned cluster</th></tr>'+N.map((p,j)=>`<tr><td>P${j} ${pair(p)}</td>${r.dist[j].map((d,k)=>`<td class="${k===r.ids[j]?'green':''}">${fmt(d)}</td>`).join('')}<td>${r.ids[j]}</td></tr>`).join('')+'</table>';
+document.getElementById('means').innerHTML=[0,1].map(j=>{let a=N.filter((p,k)=>r.ids[k]===j);return `<div class="formula">C${j}: ${a.map(pair).join(' + ')}<br>Mean = ${a.length?pair([0,1].map(k=>a.reduce((s,p)=>s+p[k],0)/a.length)):'Empty'} → ${pair(r.after[j])}</div>`}).join('');
+document.getElementById('history').innerHTML='<table><tr><th>Iteration</th><th>Integer C0</th><th>Integer C1</th><th>Float C0</th><th>Float C1</th></tr>'+H.int.map((r,j)=>`<tr><td>${j+1}</td>${[...r.after,...H.float[j].after].map(p=>`<td>${pair(p)}</td>`).join('')}</tr>`).join('')+'</table>';
+let last=H[mode][3];document.getElementById('sorted').innerHTML=[0,1].map(j=>{let a=N.map((p,k)=>({p,k,d:Math.hypot(p[0]-last.after[j][0],p[1]-last.after[j][1])})).filter(v=>last.ids[v.k]===j).sort((a,b)=>a.d-b.d||a.k-b.k);return `<b>Cluster ${j} · Center ${pair(last.after[j])}</b><table><tr><th>Point</th><th>Distance</th></tr>${a.map(v=>`<tr><td>${pair(v.p)}</td><td>${fmt(v.d)}</td></tr>`).join('')}</table>`}).join('')}
+async function copyCode(b){let t=document.querySelector('#fullcode code').textContent;try{await navigator.clipboard.writeText(t);b.textContent='已复制'}catch(e){let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();let ok=document.execCommand('copy');a.remove();b.textContent=ok?'已复制':'请手动复制'}}
+draw(0);
+</script></body></html>
